@@ -2,6 +2,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
+import vm from "node:vm";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -109,4 +110,61 @@ assert.match(sketch, /visibilitychange/);
 assert.match(sketch, /pagehide/);
 assert.match(sketch, /freeze/);
 
-console.log("Namima PWA static contract passed");
+// Model an update on the shared Pages origin, then reopen from a scene
+// bookmark without the network. Never accept an older asset by pathname.
+const scope = "https://quietbriony.github.io/namima/";
+const scripts = [...html.matchAll(/<script crossorigin="anonymous" src="(https:[^"]+)"/g)].map(match => match[1]);
+assert.equal(scripts.length, 2);
+assert.match(html, /id="sceneNote" href="https:\/\/music-stack\.pages\.dev\/lyric-lab\.html\?listen=water#listen-notes"/);
+const hooks = {}, stores = new Map();
+let unavailable = "", takesOver = 0;
+const key = input => new URL(input.url || input,scope).href;
+const caches = {
+  keys: async () => [...stores.keys()],
+  delete: async name => stores.delete(name),
+  async open(name) {
+    if (!stores.has(name)) stores.set(name,new Map());
+    const data = stores.get(name);
+    return {
+      add: async request => {
+        if (unavailable && key(request).includes(unavailable)) throw Error("missing " + unavailable);
+        data.set(key(request),new Response(key(request)));
+      },
+      put: async (req,res) => data.set(key(req),res),
+      match: async (req,opts) => {
+        const k = key(req);
+        return data.get(k) || (opts?.ignoreSearch ? [...data].find(([u]) => u.split("?")[0] === k.split("?")[0])?.[1] : undefined);
+      }
+    };
+  }
+};
+vm.runInNewContext(sw,{
+  self:{registration:{scope},location:new URL(scope),clients:{claim(){}},skipWaiting(){ takesOver++; },addEventListener(name,fn){hooks[name]=fn;}},
+  caches,Request,Response,AbortController,URL,setTimeout,clearTimeout,console,
+  fetch:async () => { throw Error("offline"); }
+});
+function dispatch(type,request) {
+  let response;
+  hooks[type]({request,waitUntil(p){response=p;},respondWith(p){response=p;}});
+  return response;
+}
+const previous = (await caches.open("namima-pwa-v0-runtime"));
+await previous.put(scripts[0],new Response("first visit"));
+await caches.open("another-app-cache");
+unavailable = "audio.js";
+await assert.rejects(dispatch("install"), /missing audio/);
+assert.equal(takesOver,0);
+unavailable = scripts[0];
+await dispatch("install");
+await dispatch("activate");
+assert.equal(takesOver,1);
+assert(!stores.has("namima-pwa-v0-runtime") && stores.has("another-app-cache"));
+const offline = (url,mode="cors") => dispatch("fetch",{url:key(url),method:"GET",headers:new Headers(),mode});
+assert.equal(await (await offline(scripts[0])).text(),"first visit");
+assert.equal(await (await offline(scripts[1])).text(),scripts[1]);
+assert.equal(await (await offline("?scene=garden_morning&view=orbit","navigate")).text(),scope+"index.html");
+assert.ok((await offline("audio.js?v=stack-"+versionNumber)).ok);
+await assert.rejects(offline("audio.js?v=stack-0"),/offline/);
+assert.equal(offline(scripts[1]+"?foo"),undefined);
+assert.equal(offline("https://quietbriony.github.io/chill/"),undefined);
+console.log("Namima PWA: static contract, safe upgrade and offline scene, audio and visuals passed");

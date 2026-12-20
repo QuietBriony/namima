@@ -222,15 +222,20 @@
       color:rgba(235,255,244,0.96);
       border-color:rgba(184,238,205,0.36);
     }
-    .share-link-button{
+    #sceneLinks{
       position:fixed; top:calc(10px + env(safe-area-inset-top,0px)); right:calc(10px + env(safe-area-inset-right,0px));
-      z-index:20; min-height:30px; border:1px solid rgba(210,235,255,0.24); border-radius:999px;
-      background:rgba(10,18,26,0.42); color:rgba(230,245,255,0.74); font:11px/1 system-ui,-apple-system,Segoe UI,sans-serif;
-      letter-spacing:0.08em; padding:0 9px; cursor:pointer; opacity:0.66; backdrop-filter:blur(8px);
+      z-index:20; display:flex; gap:5px;
     }
-    .share-link-button:hover,.share-link-button:focus-visible{ opacity:1; }
+    #sceneLinks > *{
+      display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; min-height:44px; min-width:44px;
+      text-decoration:none; border:1px solid rgba(210,235,255,0.24); border-radius:999px;
+      background:rgba(10,18,26,0.5); color:#deede8; font:11px/1 system-ui,-apple-system,Segoe UI,sans-serif;
+      letter-spacing:0.04em; padding:0 10px; cursor:pointer; backdrop-filter:blur(8px);
+    }
+    #sceneLinks > :is(:hover,:focus-visible) { border-color:#d4fbea; }
+    body:has(#packetPanel.is-open) #sceneLinks { visibility:hidden; }
     .share-link-status{
-      position:fixed; top:calc(48px + env(safe-area-inset-top,0px)); right:calc(10px + env(safe-area-inset-right,0px));
+      position:fixed; top:calc(60px + env(safe-area-inset-top,0px)); right:calc(10px + env(safe-area-inset-right,0px));
       z-index:20; max-width:min(320px,calc(100vw - 20px)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
       border:1px solid rgba(210,235,255,0.16); border-radius:999px; background:rgba(10,18,26,0.62);
       color:rgba(230,245,255,0.68); font:10px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace; padding:7px 9px; backdrop-filter:blur(8px);
@@ -282,10 +287,51 @@
     #controlBar .install-hint[hidden] { display:none; }
     @media(min-width:760px){ #bottomUi { left:auto; width:460px; right:22px; bottom:22px; } #sceneCaption { top:145px; } #sceneCaption #moodBadge { font-size:34px; } }
     @media(max-height:520px){ #sceneCaption { top:90px; } #sceneCaption #moodBadge { font-size:18px; } #sceneDetail, #surfaceKey { display:none; } #bottomUi { left:auto; width:min(390px,calc(100vw - 20px)); } #sceneJourney { margin-top:3px; } }
+    @media(max-height:740px) {
+      #hint { top:max(8px,env(safe-area-inset-top)); left:16px; }
+      #hint strong { font-size:23px; }
+      #hint span { margin-top:0; }
+      #sceneCaption { top:max(82px,calc(env(safe-area-inset-top) + 66px)); left:16px; }
+      #sceneCaption #moodBadge { font-size:20px; line-height:1.3; min-height:0; }
+      #sceneJourney { margin-top:5px; }
+      #startOverlay { inset:155px 0 185px; background:transparent; }
+      #startOverlay .box { min-width:0; min-height:0; width:196px; height:clamp(100px,24vh,170px); padding:8px 12px; border-radius:48%; }
+      #startOverlay .start-card { gap:6px; }
+      .start-title { font-size:17px; }
+      .start-sub { font-size:13px; }
+      .start-sync-note { margin-top:4px; font-size:11px; line-height:1.45; }
+    }
+    @media(max-height:620px) {
+      #hint span, .scene-eyebrow { display:none; }
+      #sceneCaption { top:max(63px,calc(env(safe-area-inset-top) + 48px)); }
+      #startOverlay { top:140px; }
+      #startOverlay .box { height:clamp(82px,18vh,116px); border-radius:60px; }
+      #sceneJourney span { display:none; }
+    }
+    @media(max-height:520px) {
+      #startOverlay { inset:48px 0 134px; }
+      #sceneCaption { width:calc(50vw - 130px); top:62px; }
+      #sceneJourney { max-width:100%; }
+      #startOverlay .start-card { max-width:min(236px,calc(100vw - 20px)); }
+      #startOverlay .box { width:184px; height:78px; }
+      #startReload { padding:5px 12px; font-size:12px; }
+      #controlBar .tools-content { max-height:calc(100dvh - 110px); overflow-y:auto; }
+    }
+    @media(max-height:520px) and (max-width:640px) {
+      #sceneCaption { display:none; }
+    }
+    @media(max-height:360px) {
+      #startOverlay { top:28px; }
+      #startOverlay .box { height:65px; }
+      .start-sync-note { font-size:10px; }
+    }
   </style>
 </head>
 <body>
-  <button class="share-link-button" type="button" data-share-link aria-label="Share or copy this page URL">URL</button>
+  <nav id="sceneLinks" aria-label="いまの景色">
+    <a id="sceneNote" href="https://music-stack.pages.dev/lyric-lab.html?listen=water#listen-notes" rel="noreferrer" target="_blank">試聴メモ ↗</a>
+    <button class="share-link-button" type="button" data-share-link aria-label="この景色のURLを共有・コピー">URL</button>
+  </nav>
   <span class="share-link-status" data-share-link-status hidden></span>
 
   <!-- Optional install help; backgrounding still stops audio safely. -->
@@ -369,7 +415,7 @@
       <button id="startReload" type="button" onclick="location.reload()">読み込み直す</button>
     </div>
   </div>
-  <script src="./startup.js?v=stack-14"></script>
+  <script src="./startup.js?v=stack-15"></script>
 
   <div id="hint"><strong>Namima</strong><span>なぞって、音の返事を待つ。</span></div>
   <div id="sceneCaption">
@@ -437,14 +483,14 @@
        win here; the defer reorder is left out on purpose. -->
   <link rel="preconnect" href="https://cdn.jsdelivr.net" />
   <!-- p5.js -->
-  <script src="https://cdn.jsdelivr.net/npm/p5@1.9.3/lib/p5.min.js"></script>
+  <script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/p5@1.9.3/lib/p5.min.js"></script>
   <!-- Tone.js -->
-  <script src="https://cdn.jsdelivr.net/npm/tone@14.8.49/build/Tone.js"></script>
+  <script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/tone@14.8.49/build/Tone.js"></script>
 
-  <script src="./audio.js?v=stack-14"></script>
-  <script src="./music-session-adapter.js?v=stack-14"></script>
-  <script src="./scenery.js?v=stack-14"></script>
-  <script src="./sketch.js?v=stack-14"></script>
+  <script src="./audio.js?v=stack-15"></script>
+  <script src="./music-session-adapter.js?v=stack-15"></script>
+  <script src="./scenery.js?v=stack-15"></script>
+  <script src="./sketch.js?v=stack-15"></script>
   <script>
     (() => {
       const button = document.querySelector("[data-share-link]");
@@ -466,7 +512,7 @@
         return false;
       };
       button.addEventListener("click", async () => {
-        const url = window.location.href;
+        const url = window.namimaAdapter?.sceneUrl() ?? window.location.origin + window.location.pathname;
         showUrl(url);
         try {
           if (navigator.share) await navigator.share({ title: document.title || "Namima", url });

@@ -125,4 +125,27 @@ turn.engine.setBloom(true);turn.advance(18);
 assert.ok(variations.length>=2);
 assert.notEqual(variations[0],variations[1],"A variation chooses another neighbor when its first turn would repeat home");
 turn.engine.panic("end");turn.advance(1);
+const signatures = new Set();
+for(const mood of ["water_day","garden_morning","transparent_evening","family_room","soft_sleep"]){
+  const scene=fixture();scene.engine.setMood(mood);await scene.engine.start();
+  const notes=scene.droplet().notes;
+  scene.advance(.2);scene.engine.onTap(.5);scene.advance(4);
+  const [finger,first,last]=notes.map(n=>midi(n.note));
+  signatures.add(notes.map(n=>n.note).join("/"));
+  assert.equal(notes.length,mood==="soft_sleep" ? 2 : 3);
+  if(mood==="garden_morning")assert.ok(first>finger && last===finger);
+  if(mood==="transparent_evening")assert.ok(finger>first && first>last);
+  if(mood==="family_room")assert.ok(finger===first && first>last);
+  if(mood==="soft_sleep")assert.equal(finger,first);
+  assert.ok(notes.slice(1).every((n,i)=>n.velocity<notes[i].velocity),"Replies always recede");
+  for(const edge of [0,1]){
+    scene.engine.onTap(edge);scene.advance(4);
+    assert.ok(notes.every(n=>midi(n.note)>=48 && midi(n.note)<84));
+  }
+  scene.engine.onTap(.4);scene.engine.setMood(mood==="water_day" ? "soft_sleep" : "water_day");
+  assert.equal(scene.engine.phrase.pending,0);
+  scene.engine.panic("end");scene.advance(1);
+  assert.equal(scene.timers.size,0);
+}
+assert.equal(signatures.size,5,"Each scene's response has a different musical shape");
 console.log("Namima water phrases: guaranteed touch, rising pitch, bounded echoes/memory, sleep restraint and lifecycle cancellation passed");

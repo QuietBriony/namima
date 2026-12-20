@@ -279,12 +279,27 @@ window.AudioEngine = (() => {
   // Keep one short answer in flight. A new touch takes the lead immediately;
   // previously sounding notes retain their natural release.
   function answerTouch(degree, previous, concept, velocity){
-    const first = previous ?? Math.min(14, degree + 2);
     const delay = 440 + concept.fade_back_time * 85;
-    scheduleAnswer([first, degree], delay, phraseGapMs, velocity, "echo");
+    // Turn back at the end of the keyboard instead of repeating a clipped note.
+    const step = d => degree+d < 0 || degree+d > 14 ? degree-d : degree+d;
+    const reply = (notes, wait, gap, level=1, length=0.24) =>
+      scheduleAnswer(notes, wait, gap, velocity * level, "echo", length);
+    switch(currentMood){
+      case "garden_morning":
+        // A little off-beat lift, then the note the finger left behind.
+        return reply([step(1), degree], delay * 0.66, Math.max(230, phraseGapMs * 0.68), 1, 0.12);
+      case "transparent_evening":
+        return reply([step(-1), step(-2)], delay * 1.25, phraseGapMs * 1.4, 0.92);
+      case "family_room":
+        return reply([degree, step(-2)], delay * 0.8, Math.max(210, phraseGapMs * 0.5), 0.84, 0.18);
+      case "soft_sleep":
+        return reply([degree], delay * 1.55, phraseGapMs, 0.68);
+      default:
+        return reply([previous ?? Math.min(14, degree + 2), degree], delay, phraseGapMs);
+    }
   }
 
-  function scheduleAnswer(degrees, delay, spacing, velocity, kind){
+  function scheduleAnswer(degrees, delay, spacing, velocity, kind, length=0.24){
     cancelReplies();
     const generation = replyGeneration;
     const pool = tideScale().slice();
@@ -294,7 +309,7 @@ window.AudioEngine = (() => {
         replyTimers.delete(timer);
         if(!started || generation !== replyGeneration || !droplet) return;
         phraseRole = kind;
-        droplet.triggerAttackRelease(noteAtDegree(answer, pool), 0.24, Tone.now(), velocity * (index ? 0.24 : 0.40));
+        droplet.triggerAttackRelease(noteAtDegree(answer, pool), length, Tone.now(), velocity * (index ? 0.24 : 0.40));
         rippleForNote(answer, kind, index ? 0.22 : 0.30);
       }, delay + index * spacing);
       replyTimers.add(timer);
@@ -324,8 +339,8 @@ window.AudioEngine = (() => {
     const shape = moodAudio();
     const now = Tone.now();
     const sinceTap = now - lastTapTime;
-    // 人間がタップ中は自走を控える。完全には消さず確率で間引く。
-    if(sinceTap < 5 && Math.random() > 0.2) return;
+    // Give the whole reply room before recalling what the player did.
+    if(replyTimers.size || (sinceTap < 5 && Math.random() > 0.2)) return;
 
     if(!hasVoiceRoom(pad, 1)) return;
     const remembering = motif.length > 0 && sinceTap < 24;

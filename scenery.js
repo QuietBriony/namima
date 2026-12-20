@@ -3,10 +3,10 @@
   "use strict";
   const INFO = Object.freeze({
     water_day:{ title:"昼の水面", detail:"光がほどける、青い入り江。", top:"#103746", bottom:"#062830", light:"#8fddcf" },
-    garden_morning:{ title:"朝の庭", detail:"葉のあいだから、木漏れ日と風。", top:"#253e32", bottom:"#071f24", light:"#d2dda0" },
-    family_room:{ title:"灯りの部屋", detail:"窓辺の灯りと、あたたかな余白。", top:"#382c36", bottom:"#171d2c", light:"#e6b16c" },
-    transparent_evening:{ title:"透きとおる夕方", detail:"夕陽が沈む、紫の水平線。", top:"#392b4f", bottom:"#152137", light:"#eead88" },
-    soft_sleep:{ title:"月あかり", detail:"月と星を映す、静かな夜。", top:"#111f3b", bottom:"#071321", light:"#b9d4e7" },
+    garden_morning:{ title:"朝の庭", detail:"葉がひらいて、ひとつ上の音が跳ねる。", top:"#253e32", bottom:"#071f24", light:"#d2dda0" },
+    family_room:{ title:"灯りの部屋", detail:"近くで応える、あたたかな二音。", top:"#382c36", bottom:"#171d2c", light:"#e6b16c" },
+    transparent_evening:{ title:"透きとおる夕方", detail:"夕陽といっしょに、ゆっくり降りる音。", top:"#392b4f", bottom:"#152137", light:"#eead88" },
+    soft_sleep:{ title:"月あかり", detail:"ひと呼吸おいて、静かにひと粒。", top:"#111f3b", bottom:"#071321", light:"#b9d4e7" },
   });
   const valid = id => Object.hasOwn(INFO,id) ? id : "water_day";
   const clamp = n => Math.max(0,Math.min(1,n));
@@ -17,6 +17,61 @@
     const g=ctx.createRadialGradient(x,y,0,x,y,r);
     g.addColorStop(0,color);g.addColorStop(1,"#00000000");ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2);
   }
+  function leaf(c,x,y,angle,len,color){
+    c.save(); c.translate(x,y); c.rotate(angle);
+    c.fillStyle=color;
+    c.beginPath(); c.moveTo(0,0);
+    c.quadraticCurveTo(len*.34,-len*.47,len,0);
+    c.quadraticCurveTo(len*.4,len*.28,0,0); c.fill();
+    c.restore();
+  }
+
+  function canopy(c,w,h){
+    const scale=Math.min(w,h);
+    // Shafts and layers are painted just once, on scene entry or resize.
+    for(let i=0;i<5;i++){
+      const x=w*(.56+i*.09);
+      const shaft=c.createLinearGradient(x,0,x-w*.38,h*.78);
+      shaft.addColorStop(0,"#ebf2b324"); shaft.addColorStop(1,"#eff5c000");
+      c.fillStyle=shaft; c.beginPath(); c.moveTo(x,0); c.lineTo(x+w*.055,0);
+      c.lineTo(x-w*.32,h*.8); c.lineTo(x-w*.51,h*.8); c.fill();
+    }
+    for(let i=0;i<45;i++){
+      const r=scale*(.007+((i*19)%17)*.002);
+      oval(c,w*(.52+.37*Math.cos(i*8.1)),h*(.26+.25*Math.sin(i*5.7)),r,r,i%3 ? "#cce78c10" : "#fff9b71c");
+    }
+    for(let side=0;side<2;side++){
+      const dir=side ? -1 : 1;
+      for(let i=0;i<18;i++){
+        const t=i/18;
+        const x=w*(side+dir*(t*.46-.02)),y=h*(.02+t*.11+.023*Math.sin(7*t));
+        const length=scale*(.15-t*.09);
+        leaf(c,x,y,1.57-dir*(.7+.3*Math.sin(i)),length,i%2 ? "#447245b3" : "#234e40cc");
+        leaf(c,x,y,1.57+dir*.9,length*.74,i%3 ? "#193e31cc" : "#91b55980");
+      }
+    }
+  }
+
+  // Pitch and onset come from the same source as the ripple, including the
+  // replies. Do not keep a second particle list or an animation clock.
+  function gardenNotes(c,sources,time,reduced,mix){
+    c.save();
+    for(let i=sources.length-1;i>=Math.max(0,sources.length-6);i--){
+      const s=sources[i],age=time-s.t0;
+      if(s.scene!=="garden_morning" || age<0 || age>=2.7)continue;
+      const answer=s.kind!=="touch" && s.kind!=="stroke";
+      const t=reduced ? .5 : age/2.7;
+      const len=(answer ? 19 : 28)*(reduced ? 1 : .28+.72*clamp(age*4));
+      const x=s.x+(reduced ? 0 : 9*Math.sin(t*4+s.xNorm*5)), y=s.y-(reduced ? 0 : t*42);
+      c.globalAlpha=mix*(reduced ? .48 : .61*(1-t)*(1-t));
+      const spread=.54+t;
+      leaf(c,x,y,-1.57-spread,len*.86,answer ? "#fff0a5" : "#96d79a");
+      leaf(c,x,y,-1.57+spread,len,answer ? "#f5ca75" : "#d3ed96");
+      oval(c,x,y,2.1,2.1,"#fffcd6");
+    }
+    c.restore();
+  }
+
   function landscape(canvas,id,w,h){
     // Cap the long edge; two resident backdrops at most, even on a large display.
     const scale=Math.min(1,1600/Math.max(w,h));
@@ -36,6 +91,7 @@
       c.strokeStyle="#83d3ce50";c.beginPath();c.moveTo(0,H*.48);c.lineTo(W,H*.48);c.stroke();
     }else if(id==="garden_morning"){
       glow(c,W*.7,H*.3,H*.55,"#d9d9a95c");
+      canopy(c,W,H);
       for(let side=0;side<2;side++){
         c.strokeStyle=side ? "#123c35" : "#0c302b";c.lineWidth=W*.015;
         c.beginPath();c.moveTo(W*(side ? 1.04 : -.04),H*.78);
@@ -117,6 +173,7 @@
       ctx.save();ctx.globalCompositeOperation="source-over";
       if(from){ctx.globalAlpha=opacity;ctx.drawImage(from,0,0,w,h);}
       ctx.globalAlpha=opacity*mix;ctx.drawImage(to,0,0,w,h);ctx.restore();first=false;
+      if(id==="garden_morning" && options.sources) gardenNotes(ctx,options.sources,time,options.reducedMotion,mix);
       if(from && mix>=1){release(from);from=null;}
     }
     return Object.freeze({draw,snapshot:()=>({scene:id,buffers:Number(Boolean(from))+Number(Boolean(to)),width:w,height:h})});

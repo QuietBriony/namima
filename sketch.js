@@ -8,6 +8,7 @@ let activeMood = "water_day";
 let autoOn = false;
 let autoIndex = 0;
 let nextAutoAt = 0;
+let autoPausedAt = null;
 let moodProfiles = {};
 let musicPacketPanelReady = false;
 let latestAmbientConcept = null;
@@ -347,13 +348,14 @@ function showRestartOverlay(message="音を再開するには Tap してくだ�
 
 function quietForPageLifecycle(reason="background"){
   endWaterGesture();
+  if(autoOn && autoPausedAt === null) autoPausedAt = millis();
   if(!started && !window.AudioEngine?.started && !window.AudioEngine?.starting) return;
   started = false;
   sources = [];
   try { window.AudioEngine?.panic?.(reason); } catch (error) {
     console.warn("[namima] lifecycle panic failed", error);
   }
-  showRestartOverlay(`${reason}: Tapで再開します。Music SYNCのmoodは保持します。`);
+  showRestartOverlay("同じ景色から、タップで再開できます。");
 }
 
 function setupPageLifecycleGuard(){
@@ -368,7 +370,7 @@ function setupPageLifecycleGuard(){
 }
 
 function isUiControlTarget(target){
-  return Boolean(target?.closest?.("#controlBar, #packetPanel, #startOverlay"));
+  return Boolean(target?.closest?.("#controlBar, #packetPanel, #startOverlay, #sceneLinks"));
 }
 
 function setup(){
@@ -393,6 +395,7 @@ function setup(){
     const ready = await startAudio();
     if(!ready) return false;
     started = true;
+    resumeAutoClock(millis());
     syncAudioMood();
     addSource(width*0.5, height*0.5, 0.55);
     return true;
@@ -499,6 +502,7 @@ function initOrbitBodies(){
 
 function setVisualMode(mode){
   visualMode = mode;
+  updateSceneLinks();
   if(traceSession) trackVisualChange(visualMode);
   const modeToggle = document.getElementById("modeToggle");
   if(modeToggle){
@@ -532,6 +536,31 @@ function updateControlUi(){
   const journey = document.getElementById("sceneJourney");
   if(journey) journey.hidden = !autoOn;
   document.body?.setAttribute?.("data-scene", activeMood);
+  updateSceneLinks();
+}
+
+// A listening bookmark carries the scene and the drawing style only. Never
+// forward the incoming query, a session packet, TRACE, or a start request.
+function sceneUrl(notebook=false){
+  const link = notebook
+    ? new URL("https://music-stack.pages.dev/lyric-lab.html?listen=water#listen-notes")
+    : new URL(window.location.pathname, window.location.origin);
+  link.searchParams.set("scene", activeMood);
+  if(visualMode === "orbit") link.searchParams.set("view", "orbit");
+  return link.href;
+}
+
+function updateSceneLinks(){
+  const link = document.getElementById("sceneNote");
+  if(link && window.location?.origin) link.href = sceneUrl(true);
+}
+
+function restoreSceneLink(){
+  const query = new URLSearchParams(window.location.search);
+  const scene = query.get("scene");
+  if(!AUTO_ROUTE.includes(scene)) return;
+  setMood(scene, {manual:true});
+  setVisualMode(query.get("view") === "orbit" ? "orbit" : "water");
 }
 
 function setPacketStatus(message, type){
@@ -767,6 +796,7 @@ function cycleScene(manual=true){
 function setAuto(enabled){
   const wasEnabled = autoOn;
   autoOn = Boolean(enabled);
+  autoPausedAt = null;
   if(traceSession) trackAutoChange(autoOn);
   // Give immediate visual feedback; no audio starts until the native START.
   if(autoOn && !wasEnabled) cycleScene(false);
@@ -805,6 +835,7 @@ function applyMusicSessionPacket(packet, options={}){
 
 window.namimaAdapter = {
   snapshot: namimaSnapshot,
+  sceneUrl: () => sceneUrl(),
   applyMusicSessionPacket,
   translateMusicSessionPacket: (packet) => window.NamimaMusicSessionAdapter?.translateMusicSessionPacket(packet) ?? null,
   saveLocalTraceSummary,
@@ -813,20 +844,27 @@ window.namimaAdapter = {
   safeRippleConcept
 };
 
-if(document.readyState === "loading"){
-  document.addEventListener("DOMContentLoaded", () => {
-    setupMusicPacketPanel();
-    setupMusicStackSyncReceiver();
-    setupPageLifecycleGuard();
-  }, { once: true });
-} else {
+function prepareNamima(){
   setupMusicPacketPanel();
   setupMusicStackSyncReceiver();
+  // The selected scene wins over an old stored packet. Live SYNC still works.
+  restoreSceneLink();
   setupPageLifecycleGuard();
+}
+if(document.readyState === "loading"){
+  document.addEventListener("DOMContentLoaded", prepareNamima, { once: true });
+} else prepareNamima();
+
+function resumeAutoClock(nowMs){
+  if(autoPausedAt === null) return;
+  const elapsed = Math.max(0, nowMs - Math.max(autoPausedAt, autoFromAt));
+  nextAutoAt += elapsed;
+  autoFromAt += elapsed;
+  autoPausedAt = null;
 }
 
 function advanceAutoMood(nowMs){
-  if(!autoOn) return;
+  if(!autoOn || autoPausedAt !== null) return;
   if(nextAutoAt <= 0) scheduleNextAuto(nowMs);
   if(nowMs - sceneProgressAt >= 250){
     const progress = document.getElementById("sceneProgress");
@@ -849,6 +887,7 @@ function addSource(x,y, strength=0.7, concept=null){
     xNorm: clamp01(x / Math.max(1, width)),
     gestureRate: clamp01(concept?.gesture_rate ?? 0),
     kind: concept?.kind ?? "touch",
+    scene: activeMood,
   });
   if(sources.length > SETTINGS.maxSources) sources.shift();
 }
@@ -978,7 +1017,7 @@ function draw(){
   const trailAlpha = (visualMode === "orbit" ? SETTINGS.orbitTrailAlpha : SETTINGS.trailAlpha) + mood.trailDelta;
   const tNow = millis()/1000;
   if(scenery && typeof drawingContext !== "undefined"){
-    scenery.draw(drawingContext, activeMood, width, height, tNow, {reducedMotion, opacity:0.16});
+    scenery.draw(drawingContext, activeMood, width, height, tNow, {reducedMotion, sources, opacity:0.16});
   }else{
     fill(5, 6, 10, trailAlpha);
     rect(0,0,width,height);
